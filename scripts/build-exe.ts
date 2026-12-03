@@ -45,7 +45,8 @@ async function buildExecutable(): Promise<void> {
   buildArgs.push(
     "--windows-title=MarkiiDown",
     "--windows-description=Leitor e Editor Universal de Arquivos e Markdown",
-    "--windows-publisher=MarkiiDown",
+    "--windows-publisher=1155dosilicon",
+    "--windows-copyright=Copyright (c) 1155dosilicon",
     `--windows-version=${toWindowsFileVersion()}`
   );
 

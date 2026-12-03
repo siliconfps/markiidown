@@ -2,8 +2,15 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync } 
 import { homedir, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, win32 } from "node:path";
 import { pc } from "./colors.ts";
-import { toWindowsFileVersion } from "./version.ts";
-import { parseRegNamedValue, registerWindowsContextMenu, unregisterWindowsContextMenu } from "./windows-registry.ts";
+import { toWindowsFileVersion, VERSION } from "./version.ts";
+import {
+  MARKIIDOWN_PUBLISHER,
+  parseRegNamedValue,
+  registerWindowsContextMenu,
+  registerWindowsUninstallEntry,
+  unregisterWindowsContextMenu,
+  unregisterWindowsUninstallEntry,
+} from "./windows-registry.ts";
 
 /**
  * Retorna o diretório de instalação do usuário (%LOCALAPPDATA%\MarkiiDown ou ~/.markiidown/bin)
@@ -114,7 +121,8 @@ async function installExecutable(targetExe: string): Promise<boolean> {
         buildArgs.push(
           "--windows-title=MarkiiDown",
           "--windows-description=Leitor e Editor Universal de Arquivos e Markdown",
-          "--windows-publisher=MarkiiDown",
+          `--windows-publisher=${MARKIIDOWN_PUBLISHER}`,
+          `--windows-copyright=Copyright (c) ${MARKIIDOWN_PUBLISHER}`,
           `--windows-version=${toWindowsFileVersion()}`
         );
       }
@@ -318,6 +326,14 @@ export async function installMarkiiDown(): Promise<boolean> {
     } else {
       integrationOk = false;
     }
+
+    // 5. Registra em "Programas e Recursos" / "Aplicativos Instalados"
+    const uninstallEntryOk = await registerWindowsUninstallEntry(targetExe, VERSION);
+    if (uninstallEntryOk) {
+      console.log(pc.green(`✅ Registrado em Programas e Recursos (${MARKIIDOWN_PUBLISHER}).`));
+    } else {
+      integrationOk = false;
+    }
   }
 
   if (!integrationOk) {
@@ -409,8 +425,9 @@ export async function uninstallMarkiiDown(): Promise<boolean> {
   let cleanupOk = true;
 
   if (process.platform === "win32") {
-    // 1. Remove do menu de contexto
+    // 1. Remove do menu de contexto e de Programas e Recursos
     cleanupOk = (await unregisterWindowsContextMenu()) && cleanupOk;
+    cleanupOk = (await unregisterWindowsUninstallEntry()) && cleanupOk;
 
     // 2. Remove do PATH do usuário
     const pathRemoved = await removeUserPathWindows(targetDir);

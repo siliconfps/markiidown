@@ -2,13 +2,16 @@ import { describe, expect, test } from "bun:test";
 import {
   buildKeysToDelete,
   buildRegisterCommands,
+  buildUninstallEntryCommands,
   formatIconValue,
   isRegKeyEmpty,
   isUsableBackupValue,
   LEGACY_FOLDER_MENU_KEYS,
   MARKIIDOWN_BACKUP_KEY,
   MARKIIDOWN_DOCUMENT_CLASS,
+  MARKIIDOWN_PUBLISHER,
   MARKIIDOWN_SOFTWARE_KEY,
+  MARKIIDOWN_UNINSTALL_KEY,
   parseApplicationKeysFromSearch,
   parseRegDefaultValue,
   parseRegNamedValue,
@@ -195,6 +198,25 @@ describe("parseApplicationKeysFromSearch", () => {
       "HKEY_CURRENT_USER\\Software\\Classes\\Applications\\md-renomeado.exe",
     ]);
     expect(parseApplicationKeysFromSearch("Fim da pesquisa: 0 correspondência(s) encontrada(s).")).toEqual([]);
+  });
+});
+
+describe("buildUninstallEntryCommands", () => {
+  test("registra Publisher 1155dosilicon e UninstallString apontando para --uninstall", () => {
+    const cmds = buildUninstallEntryCommands({
+      exePath: EXE,
+      installDir: "C:\\Users\\Teste\\AppData\\Local\\MarkiiDown",
+      iconValue: ICON,
+      version: "2.0.0",
+    });
+    const valueOf = (name: string) => {
+      const cmd = cmds.find((c) => c[2] === MARKIIDOWN_UNINSTALL_KEY && c[4] === name);
+      return cmd ? cmd[cmd.indexOf("/d") + 1] : undefined;
+    };
+    expect(valueOf("DisplayName")).toBe("MarkiiDown");
+    expect(valueOf("Publisher")).toBe(MARKIIDOWN_PUBLISHER);
+    expect(valueOf("DisplayVersion")).toBe("2.0.0");
+    expect(valueOf("UninstallString")).toBe(`"${EXE}" --uninstall`);
   });
 });
 

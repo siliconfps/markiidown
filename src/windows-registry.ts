@@ -5,6 +5,8 @@ import { pc } from "./colors.ts";
 export const MARKIIDOWN_DOCUMENT_CLASS = "MarkiiDown.Document";
 export const MARKIIDOWN_SOFTWARE_KEY = "HKCU\\Software\\MarkiiDown";
 export const MARKIIDOWN_BACKUP_KEY = "HKCU\\Software\\MarkiiDown\\Backup";
+export const MARKIIDOWN_PUBLISHER = "1155dosilicon";
+export const MARKIIDOWN_UNINSTALL_KEY = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\MarkiiDown";
 const LEGACY_APP_KEY_NAME = "markiidown.exe";
 const MANAGED_EXTENSIONS = [".md", ".markdown"];
 
@@ -138,7 +140,7 @@ export function buildRegisterCommands({ exePath, iconValue, appKeyName }: Contex
 
     // 2. Registra como aplicativo reconhecido na lista "Abrir com..." do Windows
     ["reg", "add", appKey, "/v", "FriendlyAppName", "/d", "MarkiiDown (Leitor & Editor Universal)", "/f"],
-    ["reg", "add", appKey, "/v", "ApplicationCompany", "/d", "MarkiiDown", "/f"],
+    ["reg", "add", appKey, "/v", "ApplicationCompany", "/d", MARKIIDOWN_PUBLISHER, "/f"],
     ["reg", "add", `${appKey}\\DefaultIcon`, "/ve", "/d", iconValue, "/f"],
     ["reg", "add", `${appKey}\\shell\\open\\command`, "/ve", "/d", `"${exePath}" "%1"`, "/f"],
     ["reg", "add", `${appKey}\\shell\\edit\\command`, "/ve", "/d", `"${exePath}" "%1" --edit`, "/f"],
@@ -461,4 +463,67 @@ export async function unregisterWindowsContextMenu(): Promise<boolean> {
     console.error(pc.red("❌ Não foi possível remover todas as entradas do Registro.\n"));
   }
   return success;
+}
+
+export interface UninstallEntrySpec {
+  exePath: string;
+  installDir: string;
+  iconValue: string;
+  version: string;
+}
+
+/**
+ * Monta os comandos `reg add` para exibir o MarkiiDown em "Programas e Recursos"
+ * / "Aplicativos Instalados" no Windows (HKCU, sem precisar de Administrador).
+ * Função pura (testável no Linux).
+ */
+export function buildUninstallEntryCommands({
+  exePath,
+  installDir,
+  iconValue,
+  version,
+}: UninstallEntrySpec): string[][] {
+  return [
+    ["reg", "add", MARKIIDOWN_UNINSTALL_KEY, "/v", "DisplayName", "/d", "MarkiiDown", "/f"],
+    ["reg", "add", MARKIIDOWN_UNINSTALL_KEY, "/v", "DisplayVersion", "/d", version, "/f"],
+    ["reg", "add", MARKIIDOWN_UNINSTALL_KEY, "/v", "Publisher", "/d", MARKIIDOWN_PUBLISHER, "/f"],
+    ["reg", "add", MARKIIDOWN_UNINSTALL_KEY, "/v", "DisplayIcon", "/d", iconValue, "/f"],
+    ["reg", "add", MARKIIDOWN_UNINSTALL_KEY, "/v", "InstallLocation", "/d", installDir, "/f"],
+    ["reg", "add", MARKIIDOWN_UNINSTALL_KEY, "/v", "UninstallString", "/d", `"${exePath}" --uninstall`, "/f"],
+    ["reg", "add", MARKIIDOWN_UNINSTALL_KEY, "/v", "NoModify", "/t", "REG_DWORD", "/d", "1", "/f"],
+    ["reg", "add", MARKIIDOWN_UNINSTALL_KEY, "/v", "NoRepair", "/t", "REG_DWORD", "/d", "1", "/f"],
+  ];
+}
+
+/**
+ * Registra o MarkiiDown em "Programas e Recursos" / "Aplicativos Instalados" (HKCU).
+ */
+export async function registerWindowsUninstallEntry(exePath: string, version: string): Promise<boolean> {
+  if (process.platform !== "win32") return false;
+  const resolvedExe = resolve(exePath);
+  const installDir = dirname(resolvedExe);
+  const dedicatedIco = join(installDir, "markiidown.ico");
+  const iconTarget = existsSync(dedicatedIco) ? dedicatedIco : `${resolvedExe},0`;
+  const iconValue = formatIconValue(iconTarget);
+
+  let success = true;
+  for (const cmd of buildUninstallEntryCommands({ exePath: resolvedExe, installDir, iconValue, version })) {
+    const result = await runReg(cmd);
+    if (result.exitCode !== 0) {
+      success = false;
+      console.warn(pc.yellow(`⚠️ Aviso ao registrar desinstalador: ${result.stderr.trim()}`));
+    }
+  }
+  return success;
+}
+
+/**
+ * Remove o MarkiiDown de "Programas e Recursos" / "Aplicativos Instalados" (HKCU).
+ */
+export async function unregisterWindowsUninstallEntry(): Promise<boolean> {
+  if (process.platform !== "win32") return false;
+  const query = await runReg(["reg", "query", MARKIIDOWN_UNINSTALL_KEY]);
+  if (query.exitCode !== 0) return true;
+  const del = await runReg(["reg", "delete", MARKIIDOWN_UNINSTALL_KEY, "/f"]);
+  return del.exitCode === 0;
 }
